@@ -1,0 +1,366 @@
+I can’t give you the exact proprietary source code of HamroPatro — that would be copyrighted, and I won’t reproduce someone else’s private code.
+But I can give you an original, open, single-file Hamro Patro–inspired alternative you can use, modify, and learn from. It includes:
+
+A clean responsive UI like a basic calendar app
+
+Gregorian month view + a toggle that shows approximate Nepali (Bikram Sambat) names/dates
+
+Event placeholders, simple local storage for events
+
+A news / widget area placeholder you can wire to APIs later
+
+
+Important: The Nepali (Bikram Sambat) conversion below is an approximation (simple offset method) to demonstrate the UI and behavior. Accurate BS ↔ AD conversion requires detailed month-length tables or a library; for production use replace the approximation with a reliable algorithm/library.
+
+Copy this into index.html and open it in a browser:
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>HamroPatro — Inspired (Alternative)</title>
+<style>
+  :root{
+    --accent:#d35400;
+    --bg:#faf7f2;
+    --card:#ffffff;
+    --muted:#666;
+    --shadow: 0 6px 18px rgba(0,0,0,0.08);
+    font-family: Inter, system-ui, Arial, sans-serif;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:#222}
+  header{
+    background:linear-gradient(90deg,var(--accent),#ff8a50);
+    color:white;padding:18px 20px;display:flex;align-items:center;gap:14px;
+    justify-content:space-between;
+  }
+  header h1{margin:0;font-size:1.05rem}
+  .container{max-width:980px;margin:20px auto;padding:0 16px}
+  .top {
+    display:flex;gap:12px;flex-wrap:wrap;align-items:center;
+  }
+  .card{
+    background:var(--card);border-radius:12px;padding:14px;box-shadow:var(--shadow);
+  }
+  .today{
+    display:flex;gap:12px;align-items:center;
+  }
+  .date-big{font-size:1.6rem;font-weight:700}
+  .muted{color:var(--muted);font-size:0.95rem}
+  .controls{margin-left:auto;display:flex;gap:8px}
+  button{background:#fff;border:1px solid #eee;padding:8px 10px;border-radius:8px;cursor:pointer}
+  button.primary{background:var(--accent);color:white;border:none}
+  .grid{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-top:12px}
+  .day-name{font-size:0.82rem;text-align:center;color:var(--muted)}
+  .cell{
+    min-height:78px;border-radius:8px;padding:8px;background:linear-gradient(180deg,#fff,#fff);
+    border:1px solid #f0f0f0;position:relative;
+  }
+  .cell .num{position:absolute;top:8px;right:8px;font-weight:600}
+  .cell .nepali{font-size:0.78rem;color:#b35400;margin-top:26px;display:block}
+  .cell.today{outline:3px solid rgba(211,84,0,0.12)}
+  .events{margin-top:8px;font-size:0.8rem;color:#333}
+  .sidebar{display:grid;gap:12px;margin-top:12px}
+  .event-item{padding:8px;border-radius:8px;background:#fff;border:1px solid #faf0ec}
+  .small{font-size:0.9rem}
+  @media(min-width:900px){
+    .top{display:flex}
+    .layout{display:grid;grid-template-columns:1fr 320px;gap:14px;margin-top:14px}
+  }
+  .toggle{display:inline-flex;align-items:center;gap:8px;padding:6px 8px;border-radius:999px;background:#fff;border:1px solid #eee}
+  input[type="text"]{padding:8px;border-radius:8px;border:1px solid #eee;width:100%}
+  footer{margin:22px 0 80px;color:var(--muted);text-align:center}
+</style>
+</head>
+<body>
+<header>
+  <div style="display:flex;gap:12px;align-items:center">
+    <svg width="36" height="36" viewBox="0 0 24 24" fill="none"><rect x="2" y="4" width="20" height="18" rx="2" fill="white"/></svg>
+    <div>
+      <h1>HamroPatro • Inspired</h1>
+      <div class="muted" style="font-size:0.85rem">A simple, open alternative (demo)</div>
+    </div>
+  </div>
+  <div style="display:flex;gap:10px;align-items:center">
+    <div class="toggle card" id="localeToggle">
+      <label style="cursor:pointer"><input type="checkbox" id="showNepali" /> Show Nepali</label>
+    </div>
+    <button class="primary" id="addEventBtn">+ Add Event</button>
+  </div>
+</header>
+
+<div class="container">
+  <div class="top">
+    <div class="card today" style="padding:14px;">
+      <div>
+        <div class="date-big" id="gregToday">—</div>
+        <div class="muted small" id="bsToday">—</div>
+      </div>
+      <div class="controls">
+        <button id="prevMonth">&lt;</button>
+        <button id="nextMonth">&gt;</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="layout" style="margin-top:14px">
+    <div>
+      <div class="card" style="padding:14px">
+        <div style="display:flex;align-items:center;justify-content:space-between">
+          <div>
+            <strong id="calendarTitle">Month Year</strong>
+            <div class="muted" id="calendarSubtitle">Subtitle</div>
+          </div>
+          <div>
+            <select id="localeSelect">
+              <option value="en">English</option>
+              <option value="ne">नेपाली (Devanagari)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid" id="dayNames" style="margin-top:12px"></div>
+        <div class="grid" id="calendarGrid"></div>
+      </div>
+
+      <div style="height:12px"></div>
+
+      <div class="card sidebar" style="padding:12px">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <strong>Events</strong>
+          <small class="muted">local</small>
+        </div>
+        <div id="eventsList" style="margin-top:8px"></div>
+        <div style="margin-top:10px;display:flex;gap:8px">
+          <input id="newEventText" placeholder="New event title" />
+          <button id="saveEvent">Save</button>
+        </div>
+      </div>
+    </div>
+
+    <aside>
+      <div class="card" style="padding:12px">
+        <strong>News</strong>
+        <div class="muted small" style="margin-top:8px">Latest headlines (placeholder) — wire an API to populate here.</div>
+        <ul style="margin-top:10px" id="newsList">
+          <li class="muted small">No news yet — add your source</li>
+        </ul>
+      </div>
+
+      <div style="height:12px"></div>
+
+      <div class="card" style="padding:12px">
+        <strong>Settings</strong>
+        <div class="muted small" style="margin-top:8px">Approximate BS conversion used. For production use an accurate conversion library.</div>
+      </div>
+    </aside>
+  </div>
+
+  <footer>&copy; 2025 HamroPatro-inspired • This is original sample code (not HamroPatro source)</footer>
+</div>
+
+<script>
+/*
+  HamroPatro-inspired demo
+  - Note: Nepali (Bikram Samvat) conversion below is a simple approximation for demo purposes only.
+  - For accurate conversion use a proper BS<->AD algorithm or library.
+*/
+
+const nepaliMonths = [
+  "Baisakh","Jestha","Asar","Shrawan","Bhadra","Ashwin",
+  "Kartik","Mangsir","Poush","Magh","Falgun","Chaitra"
+];
+const nepaliMonthsNe = [
+  "बैशाख","जेठ","असार","श्रावण","भाद्र","आश्विन",
+  "कार्तिक","मंसिर","पौष","माघ","फाल्गुण","चैत्र"
+];
+
+const dayNamesEn = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+const dayNamesNe = ["आइत","सोम","मंगल","बुध","बिही","शुक्र","शनि"];
+
+let viewDate = new Date(); // current month being viewed
+
+// --- Simple approximate conversion (DEMONSTRATION ONLY) ---
+// Idea: BS year ≈ AD year + 57 (most of year), months offset by ~8
+// This is NOT exact. Replace with accurate library for production.
+function approxADtoBS(adDate){
+  let y = adDate.getFullYear();
+  let m = adDate.getMonth()+1; // 1-12
+  let d = adDate.getDate();
+
+  // naive offset:
+  let bsYear = y + 57;
+  let bsMonth = m + 8; // shift months
+  if(bsMonth > 12){
+    bsMonth -= 12;
+    bsYear -= 1; // adjustment to approximate the real mapping
+  }
+
+  // naive day mapping: keep same day but clamp to 30
+  let bsDay = Math.min(d,30);
+
+  return { year: bsYear, month: bsMonth, day: bsDay };
+}
+
+// UI rendering
+const calendarGrid = document.getElementById('calendarGrid');
+const dayNamesEl = document.getElementById('dayNames');
+const calendarTitle = document.getElementById('calendarTitle');
+const calendarSubtitle = document.getElementById('calendarSubtitle');
+const gregToday = document.getElementById('gregToday');
+const bsToday = document.getElementById('bsToday');
+const eventsList = document.getElementById('eventsList');
+const newsList = document.getElementById('newsList');
+
+function renderDayNames(locale){
+  dayNamesEl.innerHTML = '';
+  const names = locale==='ne' ? dayNamesNe : dayNamesEn;
+  names.forEach(n=>{
+    const el = document.createElement('div');
+    el.className = 'day-name';
+    el.textContent = n;
+    dayNamesEl.appendChild(el);
+  });
+}
+
+function startOfMonth(date){
+  return new Date(date.getFullYear(), date.getMonth(), 1);
+}
+function daysInMonth(date){
+  return new Date(date.getFullYear(), date.getMonth()+1, 0).getDate();
+}
+
+function renderCalendar(){
+  calendarGrid.innerHTML = '';
+  const locale = document.getElementById('localeSelect').value;
+  const showNepali = document.getElementById('showNepali').checked;
+
+  renderDayNames(locale);
+
+  const year = viewDate.getFullYear();
+  const month = viewDate.getMonth(); // 0-11
+  calendarTitle.textContent = `${viewDate.toLocaleString(undefined,{month:'long'})} ${year}`;
+  calendarSubtitle.textContent = showNepali ? 'Showing approximate Nepali dates' : 'Gregorian dates';
+
+  const first = startOfMonth(viewDate);
+  const startWeekday = first.getDay(); // 0-6
+  const totalDays = daysInMonth(viewDate);
+
+  // fill blanks before first day
+  for(let i=0;i<startWeekday;i++){
+    const blank = document.createElement('div');
+    blank.className = 'cell';
+    blank.style.background='transparent';
+    blank.style.border='none';
+    calendarGrid.appendChild(blank);
+  }
+
+  for(let d=1;d<=totalDays;d++){
+    const cell = document.createElement('div');
+    cell.className = 'cell';
+    const num = document.createElement('div');
+    num.className = 'num';
+    num.textContent = d;
+    cell.appendChild(num);
+
+    const cellDate = new Date(year, month, d);
+    // check today
+    const today = new Date();
+    if(cellDate.toDateString() === today.toDateString()){
+      cell.classList.add('today');
+    }
+
+    // approx nepali
+    if(showNepali){
+      const bs = approxADtoBS(cellDate);
+      const nm = document.getElementById('localeSelect').value === 'ne' ? nepaliMonthsNe[bs.month-1] : nepaliMonths[bs.month-1];
+      const nepaliSpan = document.createElement('span');
+      nepaliSpan.className='nepali';
+      nepaliSpan.textContent = `${bs.day} ${nm} ${bs.year}`;
+      cell.appendChild(nepaliSpan);
+    }
+
+    // events for date
+    const key = 'events-' + cellDate.toISOString().slice(0,10);
+    const evs = JSON.parse(localStorage.getItem(key) || '[]');
+    if(evs.length){
+      const evWrap = document.createElement('div');
+      evWrap.className='events';
+      evs.forEach(ev=>{
+        const e = document.createElement('div');
+        e.className='event-item';
+        e.textContent = ev;
+        evWrap.appendChild(e);
+      });
+      cell.appendChild(evWrap);
+    }
+
+    cell.addEventListener('click',()=>{
+      const input = document.getElementById('newEventText');
+      const title = input.value.trim();
+      if(!title) return alert('Type an event title in the box below and click Save');
+      const k = 'events-' + cellDate.toISOString().slice(0,10);
+      const arr = JSON.parse(localStorage.getItem(k) || '[]');
+      arr.push(title);
+      localStorage.setItem(k, JSON.stringify(arr));
+      input.value='';
+      renderCalendar(); renderEventsList();
+    });
+
+    calendarGrid.appendChild(cell);
+  }
+}
+
+function renderTodayBoxes(){
+  const today = new Date();
+  gregToday.textContent = today.toLocaleDateString();
+  const bs = approxADtoBS(today);
+  bsToday.textContent = `${bs.day} ${nepaliMonths[bs.month-1]} ${bs.year} (approx.)`;
+}
+
+function renderEventsList(){
+  eventsList.innerHTML = '';
+  // show next 10 events from localStorage keys
+  const keys = Object.keys(localStorage).filter(k=>k.startsWith('events-')).sort();
+  if(keys.length===0){
+    eventsList.innerHTML = '<div class="muted small">No events saved. Click a cell and use the box to add one.</div>';
+    return;
+  }
+  keys.slice(-8).reverse().forEach(k=>{
+    const date = k.replace('events-','');
+    const arr = JSON.parse(localStorage.getItem(k));
+    arr.forEach(ev=>{
+      const el = document.createElement('div');
+      el.className='event-item small';
+      el.innerHTML = `<strong style="display:block">${ev}</strong><div class="muted">${date}</div>`;
+      eventsList.appendChild(el);
+    });
+  });
+}
+
+// small news placeholder
+function populateNewsPlaceholder(){
+  newsList.innerHTML = '';
+  const items = [
+    "शेयर बजारले आज नयाँ रेकर्ड बनायो — (placeholder)",
+    "देशभित्रको मुख्य समाचार — (placeholder)",
+    "समुदाय घटनाहरु र पर्वहरु — (placeholder)"
+  ];
+  items.forEach(i=>{
+    const li = document.createElement('li');
+    li.className='small muted';
+    li.textContent = i;
+    newsList.appendChild(li);
+  });
+}
+
+// initial bind
+document.getElementById('prevMonth').addEventListener('click', ()=>{
+  viewDate = new Date(viewDate.getFullYear(), viewDate.getMonth()-1, 1);
+  renderCalendar();
+});
+document.getElementById('nextMonth').addEventListener('click', ()=>{
+  viewDate = new Date(viewDate.getFullYear(), viewDate.getMonth()+1,
+
